@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+    background-image:
+      radial-gradient(ellipse 60% 45% at 12% -8%, rgba(16, 185, 129, 0.09), transparent),
+      radial-gradient(ellipse 45% 40% at 92% 0%, rgba(245, 158, 11, 0.09), transparent);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    @apply bg-emerald-200 text-emerald-950;
+  }
+
+  :focus-visible {
+    outline: 3px solid #047857;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .surface {
+    @apply rounded-2xl border border-stone-200/90 bg-white shadow-soft;
+  }
+
+  .field {
+    @apply w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-ink transition placeholder:text-stone-500 hover:border-stone-400 focus:border-emerald-600 focus:outline-none focus:ring-4 focus:ring-emerald-600/10;
+  }
+
+  .field-invalid {
+    @apply border-red-400 hover:border-red-500 focus:border-red-500 focus:ring-red-500/10;
+  }
+
+  .label {
+    @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-500;
+  }
+
+  .error-text {
+    @apply mt-1.5 text-xs font-medium text-red-600;
+  }
+
+  .scrollbar-none {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}

@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
+import authRoutes from './routes/authRoutes.js';
 import itemRoutes from './routes/itemRoutes.js';
+import reminderRoutes from './routes/reminderRoutes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -23,7 +25,9 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
+app.use('/api/auth', authRoutes);
 app.use('/api/items', itemRoutes);
+app.use('/api/reminders', reminderRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

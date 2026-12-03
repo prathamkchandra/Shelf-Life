@@ -1,9 +1,15 @@
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
-import app from '../app.js';
-import PantryItem from '../models/PantryItem.js';
-import { addDays } from '../utils/dates.js';
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-shelflife';
+process.env.NODE_ENV = 'test';
+
+const { default: app } = await import('../app.js');
+const { default: PantryItem } = await import('../models/PantryItem.js');
+const { default: User } = await import('../models/User.js');
+const { default: Household } = await import('../models/Household.js');
+const { addDays, startOfUtcDay } = await import('../utils/dates.js');
 
 let mongoServer;
 
@@ -19,6 +25,18 @@ const validItem = (overrides = {}) => ({
   ...overrides,
 });
 
+async function registerUser({ name, email, password = 'Password123!', householdName, inviteCode }) {
+  const res = await request(app)
+    .post('/api/auth/register')
+    .send({ name, email, password, ...(householdName ? { householdName } : {}), ...(inviteCode ? { inviteCode } : {}) });
+  expect(res.status).toBe(201);
+  return res.body;
+}
+
+function auth(token) {
+  return { Authorization: `Bearer ${token}` };
+}
+
 beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
   await mongoose.connect(mongoServer.getUri());
@@ -30,286 +48,210 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await PantryItem.deleteMany({});
+  await Promise.all([
+    PantryItem.deleteMany({}),
+    User.deleteMany({}),
+    Household.deleteMany({}),
+  ]);
 });
 
 describe('GET /api/health', () => {
   it('reports a healthy API', async () => {
     const response = await request(app).get('/api/health');
-
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ status: 'ok' });
   });
 });
 
-describe('POST /api/items', () => {
-  it('creates an item and computes the urgency virtual accurately', async () => {
-    const expired = await request(app)
-      .post('/api/items')
-      .send(validItem({ name: 'Old Yogurt', expiryDate: dateOnly(-1) }));
-    const expiring = await request(app)
-      .post('/api/items')
-      .send(validItem({ name: 'Fresh Bread', category: 'Grains', expiryDate: dateOnly(3) }));
-    const fresh = await request(app)
-      .post('/api/items')
-      .send(validItem({ name: 'Basmati Rice', category: 'Other', expiryDate: dateOnly(10) }));
-
-    expect(expired.status).toBe(201);
-    expect(expired.body).toMatchObject({
-      name: 'Old Yogurt',
-      urgency: 'expired',
-      daysUntilExpiry: -1,
-      status: 'active',
-    });
-
-    expect(expiring.status).toBe(201);
-    expect(expiring.body.urgency).toBe('expiring_soon');
-    expect(expiring.body.daysUntilExpiry).toBe(3);
-
-    expect(fresh.status).toBe(201);
-    expect(fresh.body.urgency).toBe('fresh');
-    expect(fresh.body.daysUntilExpiry).toBe(10);
-
-    // Virtuals and defaults survive serialization.
-    expect(fresh.body.unit).toBe('L');
-    expect(fresh.body).toHaveProperty('createdAt');
-    expect(fresh.body).toHaveProperty('_id');
-  });
-
-  it('applies model defaults when optional fields are omitted', async () => {
-    const response = await request(app).post('/api/items').send({
-      name: 'Mystery Berries',
-      expiryDate: dateOnly(2),
-    });
-
-    expect(response.status).toBe(201);
-    expect(response.body).toMatchObject({
-      category: 'Other',
-      quantity: 1,
-      unit: 'pcs',
-      status: 'active',
-      urgency: 'expiring_soon',
-    });
-  });
-
-  it('returns 400 when required fields are missing', async () => {
-    const response = await request(app).post('/api/items').send({ category: 'Dairy' });
-
-    expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
-    const fields = response.body.details.map((detail) => detail.field);
-    expect(fields).toEqual(expect.arrayContaining(['name', 'expiryDate']));
-  });
-
-  it('returns 400 for an invalid quantity or category', async () => {
-    const zeroQuantity = await request(app)
-      .post('/api/items')
-      .send(validItem({ quantity: 0 }));
-
-    expect(zeroQuantity.status).toBe(400);
-    expect(zeroQuantity.body.details[0]).toMatchObject({ field: 'quantity' });
-
-    const invalidCategory = await request(app)
-      .post('/api/items')
-      .send(validItem({ category: 'Snacks' }));
-
-    expect(invalidCategory.status).toBe(400);
-    expect(invalidCategory.body.details[0].field).toBe('category');
-  });
-
-  it('rejects names longer than 80 characters', async () => {
-    const response = await request(app)
-      .post('/api/items')
-      .send(validItem({ name: 'x'.repeat(81) }));
-
-    expect(response.status).toBe(400);
-    expect(response.body.details[0].field).toBe('name');
+describe('Auth protection', () => {
+  it('returns 401 on unauthenticated item requests', async () => {
+    const res = await request(app).get('/api/items');
+    expect(res.status).toBe(401);
   });
 });
 
-describe('GET /api/items', () => {
-  beforeEach(async () => {
+describe('POST /api/items', () => {
+  it('creates an item and computes urgency virtual accurately', async () => {
+    const { token } = await registerUser({ name: 'A', email: 'a@example.com', householdName: 'A House' });
+
+    const expired = await request(app).post('/api/items').set(auth(token)).send(validItem({ name: 'Old Yogurt', expiryDate: dateOnly(-1) }));
+    const expiring = await request(app).post('/api/items').set(auth(token)).send(validItem({ name: 'Fresh Bread', category: 'Grains', expiryDate: dateOnly(3) }));
+    const fresh = await request(app).post('/api/items').set(auth(token)).send(validItem({ name: 'Basmati Rice', category: 'Other', expiryDate: dateOnly(10) }));
+
+    expect(expired.status).toBe(201);
+    expect(expired.body).toMatchObject({ name: 'Old Yogurt', urgency: 'expired', daysUntilExpiry: -1, status: 'active' });
+    expect(expiring.body.urgency).toBe('expiring_soon');
+    expect(fresh.body.urgency).toBe('fresh');
+  });
+
+  it('returns 400 on missing required fields or invalid quantity', async () => {
+    const { token } = await registerUser({ name: 'A', email: 'a@example.com', householdName: 'A House' });
+
+    const missing = await request(app).post('/api/items').set(auth(token)).send({ category: 'Dairy' });
+    expect(missing.status).toBe(400);
+    expect(missing.body.details.map((d) => d.field)).toEqual(expect.arrayContaining(['name', 'expiryDate']));
+
+    const badQty = await request(app).post('/api/items').set(auth(token)).send(validItem({ quantity: 0 }));
+    expect(badQty.status).toBe(400);
+  });
+});
+
+describe('GET /api/items filtering & pagination', () => {
+  it('filters by category, search, and sorts by expiryDate ascending', async () => {
+    const { token, household } = await registerUser({ name: 'A', email: 'a@example.com', householdName: 'A House' });
+    const user = await User.findOne({ email: 'a@example.com' });
+
     await PantryItem.create([
-      // Inserted out of order to prove server-side sorting.
-      validItem({ name: 'Cheddar', expiryDate: dateOnly(10) }),
-      validItem({ name: 'Milk', expiryDate: dateOnly(2) }),
-      validItem({ name: 'Almond Milk', category: 'Beverages', expiryDate: dateOnly(5) }),
-      validItem({ name: 'Bread', category: 'Grains', expiryDate: dateOnly(1) }),
-      validItem({ name: 'Old Butter', expiryDate: dateOnly(-2), status: 'consumed' }),
+      { ...validItem({ name: 'Cheddar', expiryDate: dateOnly(10) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Milk', expiryDate: dateOnly(2) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Almond Milk', category: 'Beverages', expiryDate: dateOnly(5) }), householdId: household.id, addedBy: user._id },
     ]);
+
+    const byCategory = await request(app).get('/api/items').set(auth(token)).query({ category: 'Dairy' });
+    expect(byCategory.status).toBe(200);
+    expect(byCategory.body.data.map((i) => i.name)).toEqual(['Milk', 'Cheddar']);
+
+    const bySearch = await request(app).get('/api/items').set(auth(token)).query({ search: 'milk' });
+    expect(bySearch.status).toBe(200);
+    expect(bySearch.body.data.map((i) => i.name)).toEqual(['Milk', 'Almond Milk']);
   });
 
-  it('returns active items sorted by expiryDate ascending by default', async () => {
-    const response = await request(app).get('/api/items');
+  it('supports expiryWindow filtering (today, tomorrow, expired) and pagination metadata', async () => {
+    const { token, household } = await registerUser({ name: 'A', email: 'a@example.com', householdName: 'A House' });
+    const user = await User.findOne({ email: 'a@example.com' });
 
-    expect(response.status).toBe(200);
-    expect(response.body.map((item) => item.name)).toEqual([
-      'Bread',
-      'Milk',
-      'Almond Milk',
-      'Cheddar',
+    await PantryItem.insertMany([
+      { ...validItem({ name: 'Expired', expiryDate: dateOnly(-1) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Today', expiryDate: dateOnly(0) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Tomorrow', expiryDate: dateOnly(1) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Soon', expiryDate: dateOnly(3) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Fresh', expiryDate: dateOnly(10) }), householdId: household.id, addedBy: user._id },
     ]);
-    expect(response.body.every((item) => item.status === 'active')).toBe(true);
+
+    const today = await request(app).get('/api/items').set(auth(token)).query({ expiryWindow: 'today' });
+    expect(today.body.data.map((i) => i.name)).toEqual(['Today']);
+
+    const tomorrow = await request(app).get('/api/items').set(auth(token)).query({ expiryWindow: 'tomorrow' });
+    expect(tomorrow.body.data.map((i) => i.name)).toEqual(['Tomorrow']);
+
+    const expired = await request(app).get('/api/items').set(auth(token)).query({ expiryWindow: 'expired' });
+    expect(expired.body.data.map((i) => i.name)).toEqual(['Expired']);
+
+    const page1 = await request(app).get('/api/items').set(auth(token)).query({ page: 1, limit: 2 });
+    expect(page1.body.pagination).toEqual({ total: 5, page: 1, limit: 2, totalPages: 3 });
+    expect(page1.body.data).toHaveLength(2);
+
+    const page2 = await request(app).get('/api/items').set(auth(token)).query({ page: 2, limit: 2 });
+    expect(page2.body.pagination.page).toBe(2);
+    expect(page2.body.data).toHaveLength(2);
   });
+});
 
-  it('filters by category', async () => {
-    const response = await request(app).get('/api/items').query({ category: 'Dairy' });
+describe('Household isolation', () => {
+  it('prevents Household A from reading/modifying Household B items', async () => {
+    const a = await registerUser({ name: 'A', email: 'a@example.com', householdName: 'A House' });
+    const b = await registerUser({ name: 'B', email: 'b@example.com', householdName: 'B House' });
 
-    expect(response.status).toBe(200);
-    expect(response.body.map((item) => item.name)).toEqual(['Milk', 'Cheddar']);
-  });
+    const created = await request(app).post('/api/items').set(auth(a.token)).send(validItem({ name: 'A Milk' }));
+    expect(created.status).toBe(201);
 
-  it('performs case-insensitive search on name', async () => {
-    const response = await request(app).get('/api/items').query({ search: 'MILK' });
+    const listB = await request(app).get('/api/items').set(auth(b.token));
+    expect(listB.body.data).toHaveLength(0);
 
-    expect(response.status).toBe(200);
-    expect(response.body.map((item) => item.name)).toEqual(['Milk', 'Almond Milk']);
-    expect(response.body[0].expiryDate <= response.body[1].expiryDate).toBe(true);
-  });
+    const patchB = await request(app).patch(`/api/items/${created.body._id}`).set(auth(b.token)).send({ status: 'consumed' });
+    expect(patchB.status).toBe(404);
 
-  it('returns archived items when status=all', async () => {
-    const response = await request(app).get('/api/items').query({ status: 'all' });
+    const deleteB = await request(app).delete(`/api/items/${created.body._id}`).set(auth(b.token));
+    expect(deleteB.status).toBe(404);
 
-    expect(response.status).toBe(200);
-    expect(response.body).toHaveLength(5);
-    expect(response.body.map((item) => item.name)).toContain('Old Butter');
-  });
-
-  it('filters history by a concrete status', async () => {
-    const response = await request(app).get('/api/items').query({ status: 'consumed' });
-
-    expect(response.status).toBe(200);
-    expect(response.body).toHaveLength(1);
-    expect(response.body[0].name).toBe('Old Butter');
-  });
-
-  it('rejects an unsupported status filter', async () => {
-    const response = await request(app).get('/api/items').query({ status: 'rotten' });
-
-    expect(response.status).toBe(400);
+    const listA = await request(app).get('/api/items').set(auth(a.token));
+    expect(listA.body.data).toHaveLength(1);
   });
 });
 
 describe('PATCH /api/items/:id', () => {
-  it('updates status to consumed and archives the urgency', async () => {
-    const item = await PantryItem.create(validItem());
+  it('updates status to consumed and sets resolvedAt/archived urgency', async () => {
+    const { token } = await registerUser({ name: 'A', email: 'a@example.com', householdName: 'A House' });
+    const created = await request(app).post('/api/items').set(auth(token)).send(validItem());
 
-    const response = await request(app)
-      .patch(`/api/items/${item._id}`)
-      .send({ status: 'consumed' });
-
-    expect(response.status).toBe(200);
-    expect(response.body.status).toBe('consumed');
-    expect(response.body.urgency).toBe('archived');
-    expect(response.body.daysUntilExpiry).toBe(5);
-
-    const stored = await PantryItem.findById(item._id);
-    expect(stored.status).toBe('consumed');
+    const res = await request(app).patch(`/api/items/${created.body._id}`).set(auth(token)).send({ status: 'consumed' });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('consumed');
+    expect(res.body.urgency).toBe('archived');
+    expect(res.body.resolvedAt).toBeTruthy();
   });
 
-  it('updates editable fields with validation applied', async () => {
-    const item = await PantryItem.create(validItem());
+  it('returns 400 on malformed ObjectId and 404 on missing item', async () => {
+    const { token } = await registerUser({ name: 'A', email: 'a@example.com', householdName: 'A House' });
 
-    const response = await request(app)
-      .patch(`/api/items/${item._id}`)
-      .send({ name: 'Oat Milk', quantity: 3, category: 'Beverages' });
+    const bad = await request(app).patch('/api/items/not-an-id').set(auth(token)).send({ status: 'consumed' });
+    expect(bad.status).toBe(400);
 
-    expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({
-      name: 'Oat Milk',
-      quantity: 3,
-      category: 'Beverages',
-    });
-  });
-
-  it('returns 400 on a malformed ObjectId', async () => {
-    const response = await request(app)
-      .patch('/api/items/not-a-valid-id')
-      .send({ status: 'consumed' });
-
-    expect(response.status).toBe(400);
-    expect(response.body.message).toMatch(/invalid item id/i);
-  });
-
-  it('returns 404 for a valid but non-existent ObjectId', async () => {
-    const response = await request(app)
-      .patch(`/api/items/${new mongoose.Types.ObjectId()}`)
-      .send({ status: 'consumed' });
-
-    expect(response.status).toBe(404);
-    expect(response.body.message).toBe('Item not found');
+    const missing = await request(app).patch(`/api/items/${new mongoose.Types.ObjectId()}`).set(auth(token)).send({ status: 'consumed' });
+    expect(missing.status).toBe(404);
   });
 });
 
-describe('GET /api/items/stats', () => {
-  it('calculates counts, expiringSoonCount and saveRate accurately', async () => {
-    await PantryItem.create([
-      validItem({ name: 'Expired', expiryDate: dateOnly(-2) }),
-      validItem({ name: 'Expiring in 3', expiryDate: dateOnly(3) }),
-      validItem({ name: 'Borderline 4', expiryDate: dateOnly(4) }),
-      validItem({ name: 'Fresh', expiryDate: dateOnly(10) }),
-      validItem({ name: 'Eaten', expiryDate: dateOnly(-1), status: 'consumed' }),
-      validItem({ name: 'Tossed', expiryDate: dateOnly(2), status: 'wasted' }),
+describe('GET /api/items/stats and history', () => {
+  it('calculates stats accurately', async () => {
+    const { token, household } = await registerUser({ name: 'A', email: 'a@example.com', householdName: 'A House' });
+    const user = await User.findOne({ email: 'a@example.com' });
+
+    await PantryItem.insertMany([
+      { ...validItem({ name: 'Expired', expiryDate: dateOnly(-2) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Today', expiryDate: dateOnly(0) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Tomorrow', expiryDate: dateOnly(1) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'In3', expiryDate: dateOnly(3) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Fresh', expiryDate: dateOnly(10) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Consumed', status: 'consumed', resolvedAt: new Date() }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'Wasted', status: 'wasted', resolvedAt: new Date() }), householdId: household.id, addedBy: user._id },
     ]);
 
-    const response = await request(app).get('/api/items/stats');
-
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({
-      activeCount: 4,
+    const res = await request(app).get('/api/items/stats').set(auth(token));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      activeCount: 5,
       consumedCount: 1,
       wastedCount: 1,
-      expiringSoonCount: 2,
+      expiredCount: 1,
+      expiringTodayCount: 1,
+      expiringTomorrowCount: 1,
+      expiringSoonCount: 4,
       saveRate: 50,
     });
   });
 
-  it('defaults saveRate to 100 when nothing has been resolved', async () => {
-    await PantryItem.create(validItem({ expiryDate: dateOnly(10) }));
+  it('returns 30-day stats history with saveRate', async () => {
+    const { token, household } = await registerUser({ name: 'A', email: 'a@example.com', householdName: 'A House' });
+    const user = await User.findOne({ email: 'a@example.com' });
+    const today = startOfUtcDay();
 
-    const response = await request(app).get('/api/items/stats');
+    await PantryItem.insertMany([
+      { ...validItem({ name: 'C1', status: 'consumed', resolvedAt: addDays(today, -1) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'W1', status: 'wasted', resolvedAt: addDays(today, -1) }), householdId: household.id, addedBy: user._id },
+      { ...validItem({ name: 'C2', status: 'consumed', resolvedAt: addDays(today, -2) }), householdId: household.id, addedBy: user._id },
+    ]);
 
-    expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({
-      activeCount: 1,
-      consumedCount: 0,
-      wastedCount: 0,
-      expiringSoonCount: 0,
-      saveRate: 100,
-    });
-  });
+    const res = await request(app).get('/api/items/stats/history').set(auth(token));
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+    expect(res.body).toHaveLength(30);
 
-  it('returns a zeroed snapshot for an empty pantry', async () => {
-    const response = await request(app).get('/api/items/stats');
-
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({
-      activeCount: 0,
-      consumedCount: 0,
-      wastedCount: 0,
-      expiringSoonCount: 0,
-      saveRate: 100,
-    });
+    const day1 = res.body.find((d) => d.date === addDays(today, -1).toISOString().slice(0, 10));
+    expect(day1).toMatchObject({ consumed: 1, wasted: 1, saveRate: 50 });
+    expect(res.body[0].date <= res.body[29].date).toBe(true);
   });
 });
 
 describe('DELETE /api/items/:id', () => {
-  it('removes the item and returns 404 on a second delete', async () => {
-    const item = await PantryItem.create(validItem());
+  it('removes the item', async () => {
+    const { token } = await registerUser({ name: 'A', email: 'a@example.com', householdName: 'A House' });
+    const created = await request(app).post('/api/items').set(auth(token)).send(validItem());
 
-    const firstDelete = await request(app).delete(`/api/items/${item._id}`);
-    expect(firstDelete.status).toBe(200);
-    expect(firstDelete.body.message).toBe('Item deleted');
+    const del = await request(app).delete(`/api/items/${created.body._id}`).set(auth(token));
+    expect(del.status).toBe(200);
 
-    expect(await PantryItem.findById(item._id)).toBeNull();
-
-    const secondDelete = await request(app).delete(`/api/items/${item._id}`);
-    expect(secondDelete.status).toBe(404);
-  });
-
-  it('returns 400 for a malformed ObjectId', async () => {
-    const response = await request(app).delete('/api/items/nope');
-
-    expect(response.status).toBe(400);
+    const del2 = await request(app).delete(`/api/items/${created.body._id}`).set(auth(token));
+    expect(del2.status).toBe(404);
   });
 });

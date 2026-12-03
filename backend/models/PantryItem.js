@@ -14,6 +14,17 @@ const STATUSES = ['active', 'consumed', 'wasted'];
 
 const pantryItemSchema = new mongoose.Schema(
   {
+    householdId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Household',
+      required: [true, 'Household is required'],
+      index: true,
+    },
+    addedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: [true, 'Added by user is required'],
+    },
     name: {
       type: String,
       required: [true, 'Item name is required'],
@@ -50,6 +61,10 @@ const pantryItemSchema = new mongoose.Schema(
       },
       default: 'active',
     },
+    resolvedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -58,22 +73,14 @@ const pantryItemSchema = new mongoose.Schema(
   }
 );
 
-// Supports the two hottest queries: active pantry sorted by expiry, and stats.
-pantryItemSchema.index({ status: 1, expiryDate: 1 });
+// Supports the household-scoped pantry list and stats queries.
+pantryItemSchema.index({ householdId: 1, status: 1, expiryDate: 1 });
 
-/**
- * Whole calendar days from today until expiry (negative when expired).
- * Both dates are normalized to UTC midnight so the value is timezone-stable.
- */
 pantryItemSchema.virtual('daysUntilExpiry').get(function getDaysUntilExpiry() {
   if (!this.expiryDate) return null;
   return daysBetween(new Date(), this.expiryDate);
 });
 
-/**
- * Derived urgency bucket used by the UI. Derived values stay out of the
- * database so they can never drift out of sync with status/expiryDate.
- */
 pantryItemSchema.virtual('urgency').get(function getUrgency() {
   if (this.status !== 'active') return 'archived';
 

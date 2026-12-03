@@ -137,6 +137,10 @@ describe('GET /api/items filtering & pagination', () => {
     const expired = await request(app).get('/api/items').set(auth(token)).query({ expiryWindow: 'expired' });
     expect(expired.body.data.map((i) => i.name)).toEqual(['Expired']);
 
+    const expiringSoon = await request(app).get('/api/items').set(auth(token)).query({ expiryWindow: 'expiring_soon' });
+    expect(expiringSoon.body.data.map((i) => i.name)).toEqual(['Today', 'Tomorrow', 'Soon']);
+    expect(expiringSoon.body.data.map((i) => i.name)).not.toContain('Expired');
+
     const page1 = await request(app).get('/api/items').set(auth(token)).query({ page: 1, limit: 2 });
     expect(page1.body.pagination).toEqual({ total: 5, page: 1, limit: 2, totalPages: 3 });
     expect(page1.body.data).toHaveLength(2);
@@ -216,7 +220,7 @@ describe('GET /api/items/stats and history', () => {
       expiredCount: 1,
       expiringTodayCount: 1,
       expiringTomorrowCount: 1,
-      expiringSoonCount: 4,
+      expiringSoonCount: 3, // excludes expired
       saveRate: 50,
     });
   });

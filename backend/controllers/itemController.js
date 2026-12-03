@@ -34,7 +34,8 @@ function buildExpiryWindowFilter(window) {
     case 'tomorrow':
       return { expiryDate: { $gte: tomorrow, $lt: dayAfterTomorrow } };
     case 'expiring_soon':
-      return { expiryDate: { $lt: inFourDays } };
+      // Strict "next 3 days": today through +3 days, excluding already-expired items.
+      return { expiryDate: { $gte: today, $lt: inFourDays } };
     case 'all':
     default:
       return {};
@@ -136,7 +137,13 @@ export async function getStats(req, res) {
         expiringSoonCount: {
           $sum: {
             $cond: [
-              { $and: [{ $eq: ['$status', 'active'] }, { $lt: ['$expiryDate', expiringThreshold] }] },
+              {
+                $and: [
+                  { $eq: ['$status', 'active'] },
+                  { $gte: ['$expiryDate', today] },
+                  { $lt: ['$expiryDate', expiringThreshold] },
+                ],
+              },
               1,
               0,
             ],

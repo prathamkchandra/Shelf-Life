@@ -37,7 +37,7 @@ export default function StatsBar({
 }) {
   if (loading && !stats) {
     return (
-      <section aria-label="Pantry summary" aria-busy="true" className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="Pantry summary" aria-busy="true" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <span className="sr-only">Loading pantry summary</span>
         {SKELETON_KEYS.map((key) => <StatSkeleton key={key} />)}
       </section>
@@ -64,7 +64,7 @@ export default function StatsBar({
 
   return (
     <section aria-label="Pantry summary" aria-busy={loading} className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard asButton onClick={onActiveClick} active={!showDrillDown && expiryWindow === 'all'}>
           <div className="flex items-start justify-between gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">
@@ -86,7 +86,7 @@ export default function StatsBar({
           </div>
           <p className="mt-4 font-display text-4xl font-semibold leading-none text-ink">{safe.expiringSoonCount}</p>
           <h2 className="mt-2 text-sm font-semibold text-stone-700">Expiring soon</h2>
-          <p className="mt-1 text-xs text-stone-500">{safe.expiringSoonCount > 0 ? 'Expired or due within 3 days' : 'Nothing urgent — nice work'}</p>
+          <p className="mt-1 text-xs text-stone-500">{safe.expiringSoonCount > 0 ? 'Due within the next 3 days' : 'Nothing urgent — nice work'}</p>
         </StatCard>
 
         <StatCard>

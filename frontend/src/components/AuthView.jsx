@@ -7,13 +7,11 @@ const DEMO = { email: 'demo@shelflife.app', password: 'Password123!' };
 
 export default function AuthView({ onAuthenticated, notice }) {
   const [mode, setMode] = useState('login'); // login | register
-  const [joinMode, setJoinMode] = useState('create'); // create | join
   const [form, setForm] = useState({
     name: '',
     email: '',
     password: '',
     householdName: '',
-    inviteCode: '',
   });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -34,16 +32,15 @@ export default function AuthView({ onAuthenticated, notice }) {
     setSubmitting(true);
     setError('');
     try {
+      const name = form.name.trim();
       const payload =
         mode === 'login'
           ? { email: form.email.trim(), password: form.password }
           : {
-              name: form.name.trim(),
+              name,
               email: form.email.trim(),
               password: form.password,
-              ...(joinMode === 'create'
-                ? { householdName: form.householdName.trim() }
-                : { inviteCode: form.inviteCode.trim().toUpperCase() }),
+              householdName: form.householdName.trim() || `${name || 'My'}'s Pantry`,
             };
 
       const data = mode === 'login' ? await login(payload) : await register(payload);
@@ -68,10 +65,10 @@ export default function AuthView({ onAuthenticated, notice }) {
           </div>
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-700 mb-3">Smart pantry &amp; expiry tracker</p>
           <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-ink leading-[1.05]">
-            Share a pantry. <span className="text-emerald-700">Waste less.</span>
+            Know your pantry. <span className="text-emerald-700">Waste less.</span>
           </h1>
           <p className="mt-4 text-stone-600 leading-relaxed">
-            Create a household, invite others with a code, track expiry dates, and get reminders before food goes bad.
+            Track expiry dates, get reminders before food goes bad, and see how much food you save over time.
           </p>
           {notice && (
             <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -114,35 +111,17 @@ export default function AuthView({ onAuthenticated, notice }) {
             </div>
 
             {mode === 'register' && (
-              <div className="rounded-xl border border-stone-200 p-3.5 bg-stone-50/70 space-y-3">
-                <div className="flex gap-2">
-                  {[
-                    { id: 'create', label: 'Create household' },
-                    { id: 'join', label: 'Join with code' },
-                  ].map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setJoinMode(opt.id)}
-                      className={`flex-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition ${joinMode === opt.id ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'}`}
-                      aria-pressed={joinMode === opt.id}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {joinMode === 'create' ? (
-                  <div>
-                    <label htmlFor="auth-household" className="label">Household name</label>
-                    <input id="auth-household" className="field" value={form.householdName} onChange={(e) => update('householdName', e.target.value)} required placeholder="e.g. The K Chandra Home" maxLength={80} />
-                  </div>
-                ) : (
-                  <div>
-                    <label htmlFor="auth-invite" className="label">Invite code</label>
-                    <input id="auth-invite" className="field uppercase tracking-[0.2em]" value={form.inviteCode} onChange={(e) => update('inviteCode', e.target.value.toUpperCase())} required placeholder="DEMO01" maxLength={6} />
-                  </div>
-                )}
+              <div>
+                <label htmlFor="auth-household" className="label">Household name</label>
+                <input
+                  id="auth-household"
+                  className="field"
+                  value={form.householdName}
+                  onChange={(e) => update('householdName', e.target.value)}
+                  placeholder={form.name.trim() ? `${form.name.trim()}'s Pantry` : 'My Pantry'}
+                  maxLength={80}
+                />
+                <p className="mt-1 text-[11px] text-stone-500">Optional — defaults to &quot;{form.name.trim() ? `${form.name.trim()}'s Pantry` : "My Pantry"}&quot;.</p>
               </div>
             )}
 

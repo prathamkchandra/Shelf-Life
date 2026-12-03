@@ -2,7 +2,7 @@ export default function Pagination({ page, totalPages, onPageChange, disabled })
   if (!totalPages || totalPages <= 1) return null;
 
   return (
-    <nav className="mt-5 flex items-center justify-between gap-3" aria-label="Pagination">
+    <nav className="mt-5 flex flex-wrap items-center justify-between gap-2 sm:gap-3" aria-label="Pagination">
       <button
         type="button"
         onClick={() => onPageChange(page - 1)}

@@ -147,17 +147,17 @@ Base URL: `http://localhost:5000/api`
 
 | Method | Endpoint | Auth | Description |
 |---|---|---:|---|
-| POST | `/auth/register` | No | Create account; create household (`householdName`) or join (`inviteCode`). Returns `{ token, user, household }` |
+| POST | `/auth/register` | No | Create account and household (`householdName`, defaults to `"<Name>'s Pantry"`). Returns `{ token, user, household }` |
 | POST | `/auth/login` | No | Login. Returns `{ token, user, household }` |
-| GET | `/auth/me` | Yes | Current user, household (with inviteCode), notification preferences |
+| GET | `/auth/me` | Yes | Current user, household, notification preferences |
 | PATCH | `/auth/preferences` | Yes | Update `notificationPreferences.emailEnabled` / `reminderDaysBefore` |
 
 ### Items (all protected, scoped to `req.user.householdId`)
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/items` | List items with filters + pagination. Query: `status` (`active` default, `consumed`, `wasted`, `all`), `category`, `search`, `expiryWindow` (`all`, `expired`, `today`, `tomorrow`, `expiring_soon`), `page` (1), `limit` (10, max 50). Returns `{ data, pagination: { total, page, limit, totalPages } }` |
-| GET | `/items/stats` | Returns `activeCount, consumedCount, wastedCount, expiredCount, expiringTodayCount, expiringTomorrowCount, expiringSoonCount, saveRate` |
+| GET | `/items` | List items with filters + pagination. Query: `status` (`active` default, `consumed`, `wasted`, `all`), `category`, `search`, `expiryWindow` (`all`, `expired`, `today`, `tomorrow`, `expiring_soon`), `page` (1), `limit` (10, max 50). `expiring_soon` means today through next 3 days and excludes already-expired items. Returns `{ data, pagination: { total, page, limit, totalPages } }` |
+| GET | `/items/stats` | Returns `activeCount, consumedCount, wastedCount, expiredCount, expiringTodayCount, expiringTomorrowCount, expiringSoonCount, saveRate`. `expiringSoonCount` excludes already-expired items. |
 | GET | `/items/stats/history` | Last 30 days, grouped by `resolvedAt`: `[{ date, consumed, wasted, saveRate }]` |
 | POST | `/items` | Create item (server sets `householdId`, `addedBy`) |
 | PATCH | `/items/:id` | Update item; sets `resolvedAt` when consumed/wasted, clears on active |
@@ -172,9 +172,9 @@ Base URL: `http://localhost:5000/api`
 
 ## Key Features
 
-- **Auth & households:** Register/create household or join by invite code; JWT-protected API; household-isolated data.
+- **Auth & households:** Register/create household; JWT-protected API; household-isolated data.
 - **Pantry management:** Add/edit status/delete items; urgency virtuals (`expired`, `expiring_soon`, `fresh`, `archived`).
-- **Expiry drill-down:** Interactive stat cards; Expiring Soon opens tabs for **Expired / Today / Tomorrow / Next 3 Days** with live counts.
+- **Expiry drill-down:** Interactive stat cards; Expiring Soon opens tabs for **Expired / Today / Tomorrow / Next 3 Days** with live counts. Next 3 Days excludes expired items.
 - **Pagination & filters:** Debounced search, category pills, expiry window, server-side pagination.
 - **Trend analytics:** Recharts area chart showing 30-day Food Saved % with consumed/wasted tooltip.
 - **Reminders:** Daily cron at 08:00 (disabled in tests), on-demand trigger endpoint, SMTP or safe console/stream fallback when SMTP is not configured.
@@ -199,8 +199,8 @@ Run: `cd backend && npm test`
 
 | Case | Expected |
 |---|---|
-| Register new household | Receives token, household invite code shown in header |
-| Join by invite code | Second user sees same pantry items |
+| Register new household | Receives token and household is created |
+| Expiring soon window | Excludes expired items; expired appears only in Expired tab/count |
 | Login/logout/session expiry | 401 redirects to auth view |
 | Active Items card | Clears expiry drill-down/filters to active pantry |
 | Expiring Soon drill-down | Tabs query `expiryWindow` and show matching items/counts |

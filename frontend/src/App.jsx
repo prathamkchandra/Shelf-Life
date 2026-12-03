@@ -13,6 +13,7 @@ import AuthView from './components/AuthView.jsx';
 import CategoryFilter from './components/CategoryFilter.jsx';
 import EmptyState from './components/EmptyState.jsx';
 import FoodSavedChart from './components/FoodSavedChart.jsx';
+import Footer from './components/Footer.jsx';
 import ItemCard from './components/ItemCard.jsx';
 import ItemForm from './components/ItemForm.jsx';
 import Pagination from './components/Pagination.jsx';
@@ -364,16 +365,7 @@ export default function App() {
     }
   }
 
-  async function copyInviteCode() {
-    const code = session.household?.inviteCode;
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code);
-      setNotice(`Invite code ${code} copied.`);
-    } catch {
-      setNotice(`Invite code: ${code}`);
-    }
-  }
+
 
   if (!isAuthed) {
     return <AuthView onAuthenticated={handleAuthenticated} notice={authNotice} />;
@@ -386,27 +378,24 @@ export default function App() {
   const emailEnabled = session.user?.notificationPreferences?.emailEnabled !== false;
 
   return (
-    <div className="min-h-screen">
+    <div className="flex min-h-screen flex-col">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-emerald-800 focus:shadow-lg">
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-canvas/85 backdrop-blur">
-        <div className="mx-auto flex min-h-16 max-w-6xl flex-col gap-2 px-4 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm">
+            <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-canvas/85 backdrop-blur">
+        <div className="flex min-h-16 w-full flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm">
               <BasketIcon className="h-5 w-5" />
             </span>
-            <div>
-              <span className="font-display text-xl font-semibold tracking-tight text-ink block leading-none">ShelfLife</span>
-              <span className="text-[11px] text-stone-500">{session.household?.name}</span>
+            <div className="min-w-0">
+              <span className="block font-display text-xl font-semibold leading-none tracking-tight text-ink">ShelfLife</span>
+              <span className="block truncate text-[11px] text-stone-500">{session.household?.name}</span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={copyInviteCode} className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-stone-600 hover:bg-stone-50" title="Copy invite code">
-              Code: <span className="font-mono text-stone-800">{session.household?.inviteCode}</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
             <BrowserNotificationToggle enabled={browserAlerts} onToggle={handleBrowserAlertsToggle} />
             <button
               type="button"
@@ -417,7 +406,7 @@ export default function App() {
               Email reminders: {emailEnabled ? 'On' : 'Off'}
             </button>
             <button type="button" onClick={handleTestReminder} disabled={reminderBusy} className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-stone-600 hover:bg-stone-50 disabled:opacity-60">
-              {reminderBusy ? 'Testing…' : 'Test reminder'}
+              {reminderBusy ? 'Testing�' : 'Test reminder'}
             </button>
             <button type="button" onClick={() => logout()} className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-red-600 hover:bg-red-50">
               Logout
@@ -426,8 +415,8 @@ export default function App() {
         </div>
       </header>
 
-      <main id="main-content">
-        <section className="mx-auto max-w-6xl px-4 pb-7 pt-8 sm:px-6 lg:px-8">
+      <main id="main-content" className="flex-1">
+        <section className="w-full px-4 pb-7 pt-8 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl">
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-700">Household pantry</p>
@@ -444,7 +433,7 @@ export default function App() {
           </div>
         </section>
 
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="w-full px-4 sm:px-6 lg:px-8">
           <StatsBar
             stats={stats}
             loading={statsLoading}
@@ -456,12 +445,12 @@ export default function App() {
           />
         </div>
 
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+        <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
           <FoodSavedChart data={history} loading={historyLoading} />
         </div>
 
-        <div className="mx-auto grid max-w-6xl items-start gap-6 px-4 pb-8 sm:px-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:px-8">
-          <aside className="space-y-4 lg:sticky lg:top-24">
+        <div className="grid w-full grid-cols-1 items-start gap-6 px-4 pb-8 sm:px-6 lg:grid-cols-12 lg:px-8">
+          <aside className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:col-span-5">
             <ItemForm onCreated={handleCreated} nameInputRef={nameInputRef} />
             <div className="surface p-5">
               <div className="flex items-center gap-2 text-emerald-700">
@@ -474,7 +463,7 @@ export default function App() {
             </div>
           </aside>
 
-          <section aria-labelledby="pantry-heading">
+          <section aria-labelledby="pantry-heading" className="min-w-0 lg:col-span-7">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h2 id="pantry-heading" className="font-display text-2xl font-semibold tracking-tight text-ink">
@@ -547,12 +536,7 @@ export default function App() {
         </div>
       </main>
 
-      <footer className="border-t border-stone-200/80 bg-white/40">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-xs text-stone-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <p>ShelfLife — built for the MERN Stack Developer internship assignment.</p>
-          <p>Node · Express · MongoDB · React · JWT · Recharts</p>
-        </div>
-      </footer>
+      <Footer onInfo={(message) => setNotice(message)} />
 
       {notice && (
         <div role="status" aria-live="polite" className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-sm animate-fade-up items-start gap-2.5 rounded-xl bg-stone-900 px-4 py-3 text-sm text-white shadow-lg sm:inset-x-auto sm:right-6 sm:mx-0">

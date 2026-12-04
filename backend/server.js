@@ -18,6 +18,8 @@ async function startServer() {
       console.log(`ShelfLife API listening on http://localhost:${port}`);
     });
 
+
+    
     const shutdown = (signal) => {
       console.log(`\n${signal} received — shutting down gracefully.`);
       stopExpiryCron();
